@@ -1,0 +1,7 @@
+# Fichiers qui décident de ce qui passe.
+# Ajouter ici les tests d'acceptation, les manifestes et les chemins à risque dès qu'ils existent.
+/.github/            @BraeschAntoine
+/.claude/            @BraeschAntoine
+/CLAUDE.md           @BraeschAntoine
+/REVIEW.md           @BraeschAntoine
+/scripts/check.sh    @BraeschAntoine

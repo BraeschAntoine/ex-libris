@@ -1,0 +1,7 @@
+# ex-libris
+
+- Un travail est terminé quand `bash scripts/check.sh` passe. La CI lance le même script sur chaque PR.
+- Quand tu ajoutes une stack ou des tests, branche leurs commandes dans `scripts/check.sh`, sinon ni le hook de fin de tour ni la CI ne les verront.
+- N'affaiblis pas un test ou un contrôle pour le faire passer : ils servent à relire un travail que personne n'a suivi en direct. S'il te semble faux, dis-le et explique ce qui te bloque.
+- La fusion des PR revient au propriétaire du dépôt, car c'est sa seule relecture avant `main`.
+- Laisse les fichiers `.env` fermés, car leur contenu resterait dans la transcription. Le dépôt est public : documente les variables dans `.env.example`, avec des valeurs factices.
