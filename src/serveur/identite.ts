@@ -11,7 +11,7 @@ const cles = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
 /** Adresse e-mail de la personne connectée, ou `null`. */
 export async function identifier(requete: Request, env: Reglages): Promise<string | null> {
-  // Double verrou : une variable absente de la production, et une adresse locale.
+  // Double verrou : une variable absente de la production, et un serveur qui n'écoute alors que cette machine (main.ts).
   if (env.AUTH_LOCALE === '1' && ['localhost', '127.0.0.1'].includes(new URL(requete.url).hostname))
     return requete.headers.get('X-Test-Utilisateur') ?? 'local@test.invalid';
 

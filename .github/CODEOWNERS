@@ -11,4 +11,4 @@
 /scripts/dev.sh       @BraeschAntoine
 /src/serveur/identite.ts @BraeschAntoine
 /migrations/          @BraeschAntoine
-/wrangler.jsonc       @BraeschAntoine
+/Dockerfile           @BraeschAntoine

@@ -95,7 +95,25 @@ export function lireReponse(xml: string): { total: number; notices: Notice[] } {
   return { total, notices };
 }
 
-async function interroger(base: string, query: string, startRecord = 1) {
+type Reponse = ReturnType<typeof lireReponse>;
+const CACHE_DUREE = 7 * 86_400_000;
+const CACHE_MAX = 100;
+const cache = new Map<string, { expire: number; reponse: Reponse }>();
+
+/** Une série met jusqu'à 50 secondes : on garde les réponses récentes en mémoire. */
+async function interroger(base: string, query: string, startRecord = 1): Promise<Reponse> {
+  const id = JSON.stringify([base, query, startRecord]);
+  const connue = cache.get(id);
+  if (connue && connue.expire > Date.now()) return connue.reponse;
+  const reponse = await telecharger(base, query, startRecord);
+  cache.delete(id);
+  // Une Map garde l'ordre d'ajout : la première clé est la plus ancienne.
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+  cache.set(id, { expire: Date.now() + CACHE_DUREE, reponse });
+  return reponse;
+}
+
+async function telecharger(base: string, query: string, startRecord: number) {
   const params = new URLSearchParams({
     version: '1.2', operation: 'searchRetrieve', recordSchema: 'unimarcXchange',
     query, maximumRecords: String(PAR_PAGE), startRecord: String(startRecord),
@@ -105,8 +123,7 @@ async function interroger(base: string, query: string, startRecord = 1) {
     try {
       const reponse = await fetch(`${base}/api/SRU?${params}`, {
         signal: AbortSignal.timeout(50_000),
-        cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 7 * 86_400, '300-599': 0 } },
-      } as RequestInit);
+      });
       if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
       return await reponse.text();
     } catch (cause) {

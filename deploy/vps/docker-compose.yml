@@ -1,0 +1,90 @@
+# Ex-libris sur le VPS, à copier dans ~/ex-libris/. Mode d'emploi : README.md du même dossier.
+name: ex-libris
+services:
+  app:
+    image: ghcr.io/braeschantoine/ex-libris:latest
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgres://ex_libris:${POSTGRES_PASSWORD:?à renseigner dans .env}@db:5432/ex_libris"
+      URL_PUBLIQUE: https://libris.vimaire.me
+      # Équipe et application Cloudflare Access. Ce ne sont pas des secrets : elles servent à vérifier les jetons.
+      ACCESS_EQUIPE: vimaire
+      ACCESS_AUDIENCE: 620bfc24b22ae85eecf03c28de625368c95627365cea7a4cab5d28a72a378d65
+    depends_on:
+      db:
+        condition: service_healthy
+    expose: ["8080"] # jamais « ports » : seul Caddy doit y accéder
+    networks:
+      default:
+      web:
+        aliases: [ex-libris]
+    labels:
+      - "com.centurylinklabs.watchtower.scope=ex-libris"
+
+  # Sur le réseau privé du projet seulement, et sans label Watchtower : une base ne change pas de version toute seule.
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ex_libris
+      POSTGRES_DB: ex_libris
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?à renseigner dans .env}"
+    volumes:
+      - donnees:/var/lib/postgresql/data
+    healthcheck:
+      # Par le réseau : pendant sa première initialisation, la base ne répond qu'en local.
+      test: ["CMD", "pg_isready", "-h", "db", "-U", "ex_libris"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Une copie par jour, et une à chaque démarrage, dans ./sauvegardes, gardée 30 jours. Elle reste sur le VPS : voir le README.
+  sauvegarde:
+    image: postgres:17-alpine
+    init: true
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ex_libris
+      PGDATABASE: ex_libris
+      PGPASSWORD: "${POSTGRES_PASSWORD:?à renseigner dans .env}"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./sauvegardes:/sauvegardes
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        while true; do
+          f=/sauvegardes/ex-libris-$$(date +%F-%Hh%M).dump
+          # L'ancien n'est effacé que si le nouveau est réussi.
+          if pg_dump -Fc -f "$$f.partiel" && mv "$$f.partiel" "$$f"; then
+            echo "Sauvegarde faite : $$f"
+            find /sauvegardes -name 'ex-libris-*.dump' -mtime +30 -delete
+            sleep 86400
+          else
+            echo "ÉCHEC de la sauvegarde, nouvel essai dans 10 minutes" >&2
+            sleep 600
+          fi
+        done
+
+  watchtower:
+    image: containrrr/watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.docker/config.json:/config.json:ro
+    command: --interval 300 --cleanup --scope ex-libris
+    labels:
+      - "com.centurylinklabs.watchtower.scope=ex-libris"
+
+volumes:
+  donnees:
+
+networks:
+  web:
+    external: true

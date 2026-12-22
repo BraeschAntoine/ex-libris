@@ -5,8 +5,7 @@
       "ES2024"
     ],
     "types": [
-      "node",
-      "@cloudflare/workers-types"
+      "node"
     ]
   },
   "include": [

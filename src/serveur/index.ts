@@ -1,16 +1,23 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { normaliserIsbn } from '../commun/isbn';
 import { aujourdhui, cle, estDate } from '../commun/texte';
 import { estStatut, TOMES_MAX, type Livre, type NouveauLivre, type Pret, type Statut } from '../commun/types';
+import type { Base } from './base';
 import { CatalogueIndisponible, chercherIsbn, chercherSerie } from './bnf';
 import { identifier, type Reglages } from './identite';
 
-type Env = Reglages & { DB: D1Database; CATALOGUE_URL: string };
+export type Env = Reglages & {
+  DB: Base;
+  CATALOGUE_URL: string;
+  /** Adresse vue par le navigateur : derrière un proxy, celle de la requête ne porte pas le https. */
+  URL_PUBLIQUE: string;
+};
 
 const app = new Hono<{ Bindings: Env; Variables: { qui: string } }>().basePath('/api');
 
-const refuser = (statut: 400 | 401 | 403 | 404 | 409 | 502, message: string): never => {
+const refuser = (statut: 400 | 401 | 403 | 404 | 409 | 413 | 502, message: string): never => {
   throw new HTTPException(statut, { message });
 };
 
@@ -30,11 +37,13 @@ app.use(async (c, suite) => {
   if (!qui) return refuser(401, 'Connexion requise');
   // Une autre page web ne peut pas agir à ma place avec mon cookie Access.
   const origine = c.req.header('Origin');
-  if (c.req.method !== 'GET' && origine !== new URL(c.req.url).origin) refuser(403, 'Origine refusée');
+  if (c.req.method !== 'GET' && origine !== c.env.URL_PUBLIQUE) refuser(403, 'Origine refusée');
   c.set('qui', qui);
   await suite();
   c.header('Cache-Control', 'no-store');
 });
+
+app.use(bodyLimit({ maxSize: 1_000_000, onError: () => refuser(413, 'Requête trop longue') }));
 
 // --- Lecture des entrées
 
@@ -42,7 +51,9 @@ async function corps(requete: { json(): Promise<unknown> }): Promise<Record<stri
   const v = await requete.json().catch(() => null);
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : refuser(400, 'Requête illisible');
 }
-const texte = (v: unknown, max = 300) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+// Postgres refuse le caractère nul et les moitiés d'emoji, que la coupe peut laisser.
+const texte = (v: unknown, max = 300) =>
+  (typeof v === 'string' ? v.replace(/[\s\0]+/g, ' ').trim().slice(0, max).toWellFormed() : '');
 
 function lireTome(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
@@ -61,27 +72,28 @@ function lireStatut(v: unknown): Statut {
 interface Ligne { id: string; titre: string; auteur: string; isbn: string | null; serie: string | null; tome: number | null; statut: Statut; pret_a: string | null; pret_depuis: string | null }
 
 const LIVRES = `SELECT l.id, l.titre, l.auteur, l.isbn, l.serie, l.tome, l.statut, p.a AS pret_a, p.depuis AS pret_depuis
-  FROM livres l LEFT JOIN prets p ON p.livre_id = l.id AND p.rendu_le IS NULL WHERE l.utilisateur = ?1`;
+  FROM ex_libris.livres l LEFT JOIN ex_libris.prets p ON p.livre_id = l.id AND p.rendu_le IS NULL WHERE l.utilisateur = $1`;
 
 const enLivre = ({ pret_a, pret_depuis, ...l }: Ligne): Livre =>
   ({ ...l, pret: pret_a && pret_depuis ? { a: pret_a, depuis: pret_depuis } : null });
 
-async function trouver(db: D1Database, qui: string, id: string): Promise<Livre> {
-  const ligne = await db.prepare(`${LIVRES} AND l.id = ?2`).bind(qui, id).first<Ligne>();
+async function trouver(db: Base, qui: string, id: string): Promise<Livre> {
+  const { rows: [ligne] } = await db.query<Ligne>(`${LIVRES} AND l.id = $2`, [qui, id]);
   return ligne ? enLivre(ligne) : refuser(404, 'Livre introuvable');
 }
 
 /** Le même livre : même ISBN, ou même tome de la même série dans une autre édition. */
-async function dejaPossede(db: D1Database, qui: string, l: NouveauLivre): Promise<string | null> {
-  const ligne = await db.prepare(
-    'SELECT id FROM livres WHERE utilisateur = ?1 AND (isbn = ?2 OR (serie_cle = ?3 AND tome = ?4)) LIMIT 1',
-  ).bind(qui, l.isbn, l.serie ? cle(l.serie) : null, l.tome).first<{ id: string }>();
+async function dejaPossede(db: Base, qui: string, l: NouveauLivre): Promise<string | null> {
+  const { rows: [ligne] } = await db.query<{ id: string }>(
+    'SELECT id FROM ex_libris.livres WHERE utilisateur = $1 AND (isbn = $2 OR (serie_cle = $3 AND tome = $4)) LIMIT 1',
+    [qui, l.isbn, l.serie ? cle(l.serie) : null, l.tome],
+  );
   return ligne?.id ?? null;
 }
 
 app.get('/livres', async (c) => {
-  const { results } = await c.env.DB.prepare(LIVRES).bind(c.get('qui')).all<Ligne>();
-  return c.json(results.map(enLivre));
+  const { rows } = await c.env.DB.query<Ligne>(`${LIVRES} ORDER BY l.cree_le, l.tome, l.id`, [c.get('qui')]);
+  return c.json(rows.map(enLivre));
 });
 
 app.post('/livres', async (c) => {
@@ -91,12 +103,13 @@ app.post('/livres', async (c) => {
     auteur: texte(b.auteur), isbn: lireIsbn(b.isbn), serie: texte(b.serie) || null, tome: lireTome(b.tome),
   };
   const id = crypto.randomUUID();
-  const { meta } = await c.env.DB.prepare(
-    `INSERT INTO livres (id, utilisateur, titre, auteur, isbn, serie, serie_cle, tome, statut)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-  ).bind(id, c.get('qui'), livre.titre, livre.auteur, livre.isbn, livre.serie, livre.serie && cle(livre.serie), livre.tome,
-    lireStatut(b.statut ?? 'a_lire')).run();
-  if (!meta.changes) refuser(409, 'Déjà dans ta bibliothèque');
+  const { rowCount } = await c.env.DB.query(
+    `INSERT INTO ex_libris.livres (id, utilisateur, titre, auteur, isbn, serie, serie_cle, tome, statut)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+    [id, c.get('qui'), livre.titre, livre.auteur, livre.isbn, livre.serie, livre.serie && cle(livre.serie), livre.tome,
+      lireStatut(b.statut ?? 'a_lire')],
+  );
+  if (!rowCount) refuser(409, 'Déjà dans ta bibliothèque');
   return c.json({ id }, 201);
 });
 
@@ -109,34 +122,36 @@ app.post('/series', async (c) => {
     return { id: crypto.randomUUID(), tome, titre: texte(t.titre) || `${serie}, tome ${tome}`, isbn: lireIsbn(t.isbn) };
   });
   // Une seule requête pour toute la série ; les tomes déjà possédés sont laissés tels quels.
-  const { meta } = await c.env.DB.prepare(
-    `INSERT INTO livres (id, utilisateur, titre, auteur, isbn, serie, serie_cle, tome, statut)
-     SELECT value ->> 'id', ?1, value ->> 'titre', ?2, value ->> 'isbn', ?3, ?4, value ->> 'tome', ?5
-     FROM json_each(?6) WHERE true ON CONFLICT DO NOTHING`,
-  ).bind(c.get('qui'), texte(b.auteur), serie, cle(serie), lireStatut(b.statut ?? 'a_lire'), JSON.stringify(tomes)).run();
-  return c.json({ ajoutes: meta.changes }, 201);
+  const { rowCount } = await c.env.DB.query(
+    `INSERT INTO ex_libris.livres (id, utilisateur, titre, auteur, isbn, serie, serie_cle, tome, statut)
+     SELECT t.id, $1, t.titre, $2, t.isbn, $3, $4, t.tome, $5
+     FROM json_to_recordset($6::json) AS t (id text, titre text, isbn text, tome integer) ON CONFLICT DO NOTHING`,
+    [c.get('qui'), texte(b.auteur), serie, cle(serie), lireStatut(b.statut ?? 'a_lire'), JSON.stringify(tomes)],
+  );
+  return c.json({ ajoutes: rowCount ?? 0 }, 201);
 });
 
 app.get('/livres/:id', async (c) => {
   const livre = await trouver(c.env.DB, c.get('qui'), c.req.param('id'));
-  const { results } = await c.env.DB.prepare(
-    'SELECT id, a, depuis, rendu_le AS renduLe FROM prets WHERE livre_id = ? ORDER BY depuis DESC, rendu_le IS NOT NULL, rendu_le DESC',
-  ).bind(livre.id).all<Pret>();
-  return c.json({ ...livre, historique: results });
+  const { rows } = await c.env.DB.query<Pret>(
+    'SELECT id, a, depuis, rendu_le AS "renduLe" FROM ex_libris.prets WHERE livre_id = $1 ORDER BY depuis DESC, rendu_le IS NOT NULL, rendu_le DESC',
+    [livre.id],
+  );
+  return c.json({ ...livre, historique: rows });
 });
 
 app.patch('/livres/:id', async (c) => {
   const statut = lireStatut((await corps(c.req)).statut);
-  const { meta } = await c.env.DB.prepare('UPDATE livres SET statut = ? WHERE id = ? AND utilisateur = ?')
-    .bind(statut, c.req.param('id'), c.get('qui')).run();
-  if (!meta.changes) refuser(404, 'Livre introuvable');
+  const { rowCount } = await c.env.DB.query('UPDATE ex_libris.livres SET statut = $1 WHERE id = $2 AND utilisateur = $3',
+    [statut, c.req.param('id'), c.get('qui')]);
+  if (!rowCount) refuser(404, 'Livre introuvable');
   return c.json({ statut });
 });
 
 app.delete('/livres/:id', async (c) => {
-  const { meta } = await c.env.DB.prepare('DELETE FROM livres WHERE id = ? AND utilisateur = ?')
-    .bind(c.req.param('id'), c.get('qui')).run();
-  if (!meta.changes) refuser(404, 'Livre introuvable');
+  const { rowCount } = await c.env.DB.query('DELETE FROM ex_libris.livres WHERE id = $1 AND utilisateur = $2',
+    [c.req.param('id'), c.get('qui')]);
+  if (!rowCount) refuser(404, 'Livre introuvable');
   return c.json({ supprime: true });
 });
 
@@ -149,9 +164,9 @@ app.post('/livres/:id/prets', async (c) => {
   if (!estDate(depuis)) refuser(400, 'La date est invalide');
   if (depuis > aujourdhui()) refuser(400, 'La date ne peut pas être dans le futur');
   const livre = await trouver(c.env.DB, c.get('qui'), c.req.param('id'));
-  const { meta } = await c.env.DB.prepare('INSERT INTO prets (id, livre_id, a, depuis) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-    .bind(crypto.randomUUID(), livre.id, a, depuis).run();
-  if (!meta.changes) {
+  const { rowCount } = await c.env.DB.query('INSERT INTO ex_libris.prets (id, livre_id, a, depuis) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+    [crypto.randomUUID(), livre.id, a, depuis]);
+  if (!rowCount) {
     const { pret } = await trouver(c.env.DB, c.get('qui'), livre.id);
     refuser(409, pret ? `Ce livre est déjà prêté à ${pret.a}` : 'Ce prêt a changé entre-temps, réessaie');
   }
@@ -160,9 +175,9 @@ app.post('/livres/:id/prets', async (c) => {
 
 app.post('/livres/:id/retour', async (c) => {
   const livre = await trouver(c.env.DB, c.get('qui'), c.req.param('id'));
-  const { meta } = await c.env.DB.prepare('UPDATE prets SET rendu_le = ? WHERE livre_id = ? AND rendu_le IS NULL')
-    .bind(aujourdhui(), livre.id).run();
-  if (!meta.changes) refuser(409, "Ce livre n'est pas prêté");
+  const { rowCount } = await c.env.DB.query('UPDATE ex_libris.prets SET rendu_le = $1 WHERE livre_id = $2 AND rendu_le IS NULL',
+    [aujourdhui(), livre.id]);
+  if (!rowCount) refuser(409, "Ce livre n'est pas prêté");
   return c.json({ rendu: true });
 });
 

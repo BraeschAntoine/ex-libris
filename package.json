@@ -8,28 +8,32 @@
   "scripts": {
     "dev": "bash scripts/dev.sh",
     "dev:test": "bash scripts/dev.sh --test",
-    "build": "vite build",
+    "build": "vite build && npm run build:serveur",
+    "build:serveur": "esbuild src/serveur/main.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist-serveur/main.js --log-level=warning",
+    "start": "node dist-serveur/main.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/serveur && tsc --noEmit -p tests/unitaires",
     "test": "vitest run",
     "test:acceptance": "playwright test"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261217.1",
     "@playwright/test": "1.63.0",
     "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "esbuild": "0.28.2",
     "typescript": "7.1.2",
     "vite": "8.4.5",
-    "vitest": "5.1.2",
-    "wrangler": "4.176.2"
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
+    "@hono/node-server": "2.1.13",
     "fast-xml-parser": "5.12.1",
     "hono": "5.0.5",
     "jose": "6.3.1",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zxing-wasm": "3.1.9"

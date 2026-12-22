@@ -1,0 +1,35 @@
+# Construit l'image et la pousse sur GHCR. Watchtower, sur le VPS, l'installe ensuite tout seul :
+# GitHub n'a aucun accès au serveur. Même modèle que le dépôt monitoring.
+name: Déploiement
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploiement
+  cancel-in-progress: false
+
+jobs:
+  image:
+    # Seule `main` publie `:latest`, même lancé à la main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Nom en minuscules : GHCR refuse les majuscules.
+      - env:
+          IMAGE: ghcr.io/braeschantoine/ex-libris
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$JETON" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"

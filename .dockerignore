@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-serveur
+.git
+.claude
+.agents
+.base-locale
+.wrangler
+.env
+.env.*
+tests
+test-results
+playwright-report

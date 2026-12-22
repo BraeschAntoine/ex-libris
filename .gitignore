@@ -16,6 +16,8 @@ CLAUDE.local.md
 # Dépendances et résultats de tests
 node_modules/
 dist/
+dist-serveur/
+.base-locale/
 .wrangler/
 test-results/
 playwright-report/
