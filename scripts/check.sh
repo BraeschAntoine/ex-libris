@@ -41,14 +41,9 @@ dependencies() {
 
 types() { npm run --silent typecheck; }
 
+unitaires() { npm run --silent test; }
+
 acceptance() {
-  # Les tests sont écrits avant l'appli : on vérifie qu'ils se chargent,
-  # et ils deviennent obligatoires dès que src/ existe.
-  if [ ! -d src ]; then
-    echo "src/ n'existe pas encore : tests d'acceptation listés, PAS exécutés."
-    npx playwright test --list | tail -n 1
-    return "${PIPESTATUS[0]}"
-  fi
   if [ "$CI" = "true" ]; then npx playwright install --with-deps chromium || return 1; fi
   npm run --silent test:acceptance -- --trace off --reporter=line
 }
@@ -59,6 +54,7 @@ check "Aucun fichier de secrets" no_secret_files
 check "Aucun marqueur de conflit" no_conflict_markers
 check "Dépendances" dependencies
 check "Types" types
+check "Tests unitaires" unitaires
 check "Tests d'acceptation" acceptance
 
 echo

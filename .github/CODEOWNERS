@@ -8,3 +8,7 @@
 /playwright.config.ts @BraeschAntoine
 /package.json         @BraeschAntoine
 /tsconfig.json        @BraeschAntoine
+/scripts/dev.sh       @BraeschAntoine
+/src/serveur/identite.ts @BraeschAntoine
+/migrations/          @BraeschAntoine
+/wrangler.jsonc       @BraeschAntoine

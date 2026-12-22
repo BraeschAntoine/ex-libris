@@ -6,12 +6,32 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "dev": "bash scripts/dev.sh",
+    "dev:test": "bash scripts/dev.sh --test",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/serveur && tsc --noEmit -p tests/unitaires",
+    "test": "vitest run",
     "test:acceptance": "playwright test"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
     "@playwright/test": "1.63.0",
     "@types/node": "22.20.8",
-    "typescript": "7.1.2"
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
+    "fast-xml-parser": "5.12.1",
+    "hono": "5.0.5",
+    "jose": "6.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zxing-wasm": "3.1.9"
   }
 }

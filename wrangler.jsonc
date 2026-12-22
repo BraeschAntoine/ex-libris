@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ex-libris",
+  "main": "src/serveur/index.ts",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // L'identifiant réel sera renseigné à la création de la base, au premier déploiement.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "ex-libris", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  // Tant que ACCESS_* est vide, l'API refuse tout le monde.
+  "vars": { "CATALOGUE_URL": "https://catalogue.bnf.fr", "ACCESS_EQUIPE": "", "ACCESS_AUDIENCE": "" },
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}
