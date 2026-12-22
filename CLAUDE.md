@@ -5,3 +5,6 @@
 - N'affaiblis pas un test ou un contrôle pour le faire passer : ils servent à relire un travail que personne n'a suivi en direct. S'il te semble faux, dis-le et explique ce qui te bloque.
 - La fusion des PR revient au propriétaire du dépôt, car c'est sa seule relecture avant `main`.
 - Laisse les fichiers `.env` fermés, car leur contenu resterait dans la transcription. Le dépôt est public : documente les variables dans `.env.example`, avec des valeurs factices.
+- Les tests de `tests/acceptance/` définissent ce qui est attendu : ne les modifie qu'avec l'accord explicite du propriétaire.
+- Les notices BnF ont des trous (Lastman est absent, Les Rois maudits incomplet) : un import doit toujours pouvoir être complété à la main.
+- À la BnF, le code-barres d'un vieux livre n'est trouvé qu'avec `bib.fuzzyISBN`, car la notice ne porte que l'ISBN à 10 chiffres.
