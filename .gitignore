@@ -22,3 +22,4 @@ playwright-report/
 
 # 122 Mo : restauré par `npx skills install` depuis skills-lock.json
 .claude/skills/design-taste-frontend/
+.agents/
