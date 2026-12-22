@@ -2,17 +2,20 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ex-libris",
   "main": "src/serveur/index.ts",
+  // Une seule adresse publique, celle que protège Cloudflare Access.
+  "routes": [{ "pattern": "libris.vimaire.me", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "dist",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // L'identifiant réel sera renseigné à la création de la base, au premier déploiement.
   "d1_databases": [
-    { "binding": "DB", "database_name": "ex-libris", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "ex-libris", "database_id": "25271a42-81e0-44ef-a095-1ac00252421c", "migrations_dir": "migrations" }
   ],
-  // Tant que ACCESS_* est vide, l'API refuse tout le monde.
-  "vars": { "CATALOGUE_URL": "https://catalogue.bnf.fr", "ACCESS_EQUIPE": "", "ACCESS_AUDIENCE": "" },
+  // Équipe et application Cloudflare Access : l'API vérifie chaque jeton. Vides, elle refuse tout le monde.
+  "vars": { "CATALOGUE_URL": "https://catalogue.bnf.fr", "ACCESS_EQUIPE": "vimaire", "ACCESS_AUDIENCE": "620bfc24b22ae85eecf03c28de625368c95627365cea7a4cab5d28a72a378d65" },
   "observability": { "enabled": true, "traces": { "enabled": true } }
 }

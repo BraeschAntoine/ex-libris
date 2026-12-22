@@ -8,5 +8,7 @@ if [ "$1" = "--test" ]; then base=.wrangler/test; rm -rf "$base"; fi
 
 npx vite build --logLevel warn || exit 1
 npx wrangler d1 migrations apply DB --local --persist-to "$base" < /dev/null || exit 1
+# local-upstream : sans lui, wrangler se présente comme libris.vimaire.me et la connexion locale est refusée.
 exec npx wrangler dev --port 8787 --persist-to "$base" --var AUTH_LOCALE:1 \
+  --local-upstream localhost:8787 \
   ${CATALOGUE_URL:+--var "CATALOGUE_URL:$CATALOGUE_URL"}

@@ -11,3 +11,4 @@
 - Avant de travailler sur l'interface, lance `npx skills@1.12.2 install` si `.claude/skills/design-taste-frontend` manque : ce skill pèse 122 Mo, donc seul `skills-lock.json` est commité. Un seul skill mène la direction visuelle d'un écran, car Impeccable et Taste se contredisent parfois.
 - `npm run dev` lance l'appli complète sur http://localhost:8787, connectée d'office. `AUTH_LOCALE` ne doit exister que dans `scripts/dev.sh`, car elle remplace la connexion Cloudflare Access.
 - Le catalogue de la BnF met souvent 15 à 50 secondes pour une série : ce n'est pas un bug, ne raccourcis pas le délai d'attente.
+- Chaque fusion dans `main` déploie sur https://libris.vimaire.me (Workers Builds). Ce déploiement n'a pas le droit de modifier la base : une nouvelle migration doit être appliquée à la base distante avant la fusion.
